@@ -186,15 +186,13 @@ const VAL = (function () {
       '<div class="fofase">FO: ' + E(i.fo || "-") + " · FASE: " + E(V.fase) + "</div>" +
       '<div class="barra"><span class="pn">Paleta ' + pal + '</span><button class="btn w" id="x-borrar">Borrar</button><button class="btn o" id="x-menu">Ver registros</button></div>' +
       '<div class="paso"><label>1° HU DE LA PALETA (escanee la etiqueta)</label>' +
-      '<div class="hurow"><input id="x-hu" placeholder="ESCANEE EL HU" autocomplete="off" autocapitalize="characters" value="' + E(V.sn ? "SN" : V.hu) + '"' + (V.sn ? " readonly" : "") + '><button class="btn o" id="x-sn">SN</button></div>' +
-      '<div class="hint">Sin etiqueta o ilegible: pulse SN. El sistema le asigna el HU real por los códigos y cantidades.</div></div>' +
-      '<div class="paso"><label class="chk"><input type="checkbox" id="x-otra"' + (V.otra ? " checked" : "") + '> 📍 Esta paleta la encontré en OTRA ubicación</label>' +
-      (V.otra ? '<div class="row2"><div><label>UBICACIÓN SISTEMA</label><input id="x-us" placeholder="Ej. CNL-OUT-45" autocomplete="off" autocapitalize="characters" value="' + E(V.us || "") + '"></div><div><label>UBICACIÓN FÍSICA</label><input id="x-uf" placeholder="Ej. P5 MEDIO" autocomplete="off" autocapitalize="characters" value="' + E(V.uf || "") + '"></div></div><div class="hint">Escribe dónde la encontraste (canal en el sistema y ubicación física).</div>' : "") + "</div>" +
+      '<div class="hurow"><input id="x-hu" placeholder="ESCANEE EL HU" autocomplete="off" autocapitalize="characters" value="' + E(V.sn ? "SN" : V.hu) + '"' + (V.sn ? " readonly" : "") + '><button class="btn o" id="x-sn">SN</button><button class="btn pin' + (V.otra ? " on" : "") + '" id="x-otra" title="La encontré en otra ubicación">📍</button></div>' +
+      (V.otra ? '<div class="row2 ub"><div><label>Ubicación sistema</label><input id="x-us" placeholder="Ej. CNL-OUT-45" autocomplete="off" autocapitalize="characters" value="' + E(V.us || "") + '"></div><div><label>Ubicación física</label><input id="x-uf" placeholder="Ej. P5 MEDIO" autocomplete="off" autocapitalize="characters" value="' + E(V.uf || "") + '"></div></div><div class="hint">📍 Paleta encontrada en otra ubicación.</div>' : '<div class="hint">Sin etiqueta: SN · 📍 si la encontró en otra ubicación.</div>') + '</div>' +
       '<div class="paso"><div class="row2"><div><label>SKU / EAN</label><input id="x-sku" placeholder="Escanee SKU o EAN" autocomplete="off" autocapitalize="characters" value="' + E(V.mara ? V.mara.codigo : "") + '"></div>' +
       '<div><label>UMA</label><input id="x-uma" readonly value="' + E(V.mara ? V.mara.uma || "" : "") + '"></div></div>' +
-      '<label>DESCRIPCIÓN:</label><input id="x-desc" readonly value="' + E(V.mara ? V.mara.descripcion : "") + '">' +
-      '<div class="msg" id="x-msg"></div></div>' +
-      '<div class="paso"><label>CANTIDAD (bultos)</label><div class="row3"><input id="x-cant" class="big" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="Cantidad"><button class="btn" id="x-add">Agregar código</button></div></div>' +
+      '<label>DESCRIPCIÓN</label><input id="x-desc" readonly value="' + E(V.mara ? V.mara.descripcion : "") + '">' +
+      '<div class="msg" id="x-msg"></div>' +
+      '<label>CANTIDAD (bultos)</label><div class="row3"><input id="x-cant" class="big" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="Cant."><button class="btn" id="x-add">Agregar código</button></div></div>' +
       '<table><tr><th>Código</th><th>Desc.</th><th>Cant</th><th>Acción</th></tr>' +
       (V.items.length ? V.items.map((it, k) => "<tr><td>" + E(it.codigo) + '</td><td class="d">' + E(it.desc) + "</td><td><b>" + it.cant + '</b></td><td><button class="ic" data-del="' + k + '">🗑️</button></td></tr>').join("") :
         '<tr><td colspan="4" style="color:#888">Aún no agregas productos a esta paleta.</td></tr>') + "</table>" +
@@ -207,7 +205,7 @@ const VAL = (function () {
     hu.oninput = () => { V.hu = hu.value.toUpperCase().replace(/\s/g, ""); clearTimeout(tHu); if (V.hu.length >= 10) tHu = setTimeout(() => { if (q("#x-hu") === hu && V.hu) sku.focus(); }, 350); };
     hu.onkeydown = e => { if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); clearTimeout(tHu); sku.focus(); } };
     hu.onchange = () => { if (V.hu) sku.focus(); };
-    q("#x-otra").onchange = e => { V.otra = e.target.checked; if (!V.otra) { V.us = ""; V.uf = ""; } auxPintarValidar(); if (V.otra && q("#x-us")) q("#x-us").focus(); };
+    q("#x-otra").onclick = () => { V.otra = !V.otra; if (!V.otra) { V.us = ""; V.uf = ""; } auxPintarValidar(); if (V.otra && q("#x-us")) q("#x-us").focus(); };
     if (q("#x-us")) { q("#x-us").oninput = e => { V.us = e.target.value.toUpperCase(); }; q("#x-uf").oninput = e => { V.uf = e.target.value.toUpperCase(); }; }
     cant.oninput = () => { const d = cant.value.replace(/\D/g, ""); if (d !== cant.value) cant.value = d; };
     q("#x-sn").onclick = () => { V.sn = !V.sn; if (V.sn) { V.hu = ""; } auxPintarValidar(); if (V.sn) sku.focus(); };
@@ -288,13 +286,17 @@ const VAL = (function () {
     if (V.tabReg !== tab) return;
     const cu = q("#rg-cuerpo"); if (!cu) return;
     if (error) { cu.innerHTML = '<div class="msg bad">' + E(error.message) + "</div>"; return; }
-    const filas = data || [], ok = filas.filter(x => x.status === "CUADRADO").length, solo = V.soloDif === true;
+    const filas = (data || []).slice().sort((a, b) => ((b.reg > 0) - (a.reg > 0))), ok = filas.filter(x => x.status === "CUADRADO").length, solo = V.soloDif === true;   // lo ya registrado va primero
+    await auxCargarPaletas(); if (V.tabReg !== tab || !q("#rg-cuerpo")) return;
+    const dePal = {}; V.paletas.forEach(p => p.items.forEach(it => { (dePal[it.codigo] = dePal[it.codigo] || []).push({ paleta: p.paleta, hu: p.hu, cant: it.cant }); }));
+    V.abierto = V.abierto || {};
     const pintar = () => {
       cu.innerHTML = '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0"><span class="chip ok">' + ok + "/" + filas.length + ' códigos cuadrados</span><span class="chip mal">' + (filas.length - ok) + ' con diferencia</span></div>' +
         '<label style="display:flex;gap:8px;align-items:center;font-weight:400;margin:6px 0"><input type="checkbox" id="rg-solo" style="width:auto;margin:0"' + (V.soloDif ? " checked" : "") + "> Mostrar solo diferencias</label>" +
         "<table><tr><th>Código</th><th>Bultos</th><th>Status</th></tr>" +
-        (filas.filter(x => !V.soloDif || x.status !== "CUADRADO").map(x => "<tr><td><b>" + E(x.codigo) + '</b><div class="d">' + E(x.descripcion || "") + "</div></td><td><b>" + x.reg + "</b>" + (x.comparado ? ' <span style="color:#d98a00;font-weight:800">*</span>' : "") + '</td><td style="font-weight:800;color:' + (ESTADO_COLOR[x.status] || "#333") + '">' + E(x.status) + "</td></tr>").join("") || '<tr><td colspan="3" style="color:#888">Sin códigos para mostrar.</td></tr>') + "</table>";
+        (filas.filter(x => !V.soloDif || x.status !== "CUADRADO").map(x => { const ps = dePal[x.codigo] || [], ab = !!V.abierto[x.codigo]; return "<tr class='fcod" + (ps.length ? " tap" : "") + "' data-c='" + E(x.codigo) + "'><td><b>" + E(x.codigo) + '</b><div class="d">' + E(x.descripcion || "") + "</div>" + (ps.length ? '<div class="pals">' + (ab ? "▾ " : "▸ ") + "en " + ps.length + " paleta" + (ps.length > 1 ? "s" : "") + ": " + ps.map(p => "P" + p.paleta).join(", ") + "</div>" : "") + "</td><td><b>" + x.reg + "</b>" + (x.comparado ? ' <span style="color:#d98a00;font-weight:800">*</span>' : "") + '</td><td style="font-weight:800;color:' + (ESTADO_COLOR[x.status] || "#333") + '">' + E(x.status) + "</td></tr>" + (ab && ps.length ? "<tr class='det'><td colspan='3'>" + ps.map(p => "<div class='pl'><b>Paleta " + p.paleta + "</b> · HU " + E(p.hu) + " · <b>" + p.cant + "</b> bultos</div>").join("") + "</td></tr>" : ""); }).join("") || '<tr><td colspan="3" style="color:#888">Sin códigos para mostrar.</td></tr>') + "</table>";
       q("#rg-solo").onchange = e => { V.soloDif = e.target.checked; pintar(); };
+      cu.querySelectorAll("tr.tap").forEach(tr => tr.onclick = () => { const c = tr.dataset.c; V.abierto[c] = !V.abierto[c]; pintar(); });
     };
     pintar();
   }
