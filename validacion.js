@@ -173,8 +173,9 @@ const VAL = (function () {
     auxPintarValidar();
   }
   async function auxCargarPaletas() {
-    const V = AX.V, { data } = await sb().from("val_registros").select("paleta,hu,codigo,descripcion,cantidad").eq("fase", V.fase).order("paleta").order("id");
-    const m = {}; (data || []).forEach(x => { (m[x.paleta] = m[x.paleta] || { paleta: x.paleta, hu: x.hu, items: [] }).items.push({ codigo: x.codigo, desc: x.descripcion || "", cant: x.cantidad }); });
+    const V = AX.V; let { data, error } = await sb().from("val_registros").select("paleta,hu,codigo,descripcion,cantidad,ubic_sis,ubic_fis").eq("fase", V.fase).order("paleta").order("id");
+    if (error) ({ data } = await sb().from("val_registros").select("paleta,hu,codigo,descripcion,cantidad").eq("fase", V.fase).order("paleta").order("id"));
+    const m = {}; (data || []).forEach(x => { (m[x.paleta] = m[x.paleta] || { paleta: x.paleta, hu: x.hu, us: x.ubic_sis || "", uf: x.ubic_fis || "", items: [] }).items.push({ codigo: x.codigo, desc: x.descripcion || "", cant: x.cantidad }); });
     V.paletas = Object.values(m).sort((a, b) => a.paleta - b.paleta);
     V.sig = V.paletas.length ? Math.max.apply(null, V.paletas.map(p => p.paleta)) + 1 : 1;
   }
@@ -187,6 +188,8 @@ const VAL = (function () {
       '<div class="paso"><label>1° HU DE LA PALETA (escanee la etiqueta)</label>' +
       '<div class="hurow"><input id="x-hu" placeholder="ESCANEE EL HU" autocomplete="off" autocapitalize="characters" value="' + E(V.sn ? "SN" : V.hu) + '"' + (V.sn ? " readonly" : "") + '><button class="btn o" id="x-sn">SN</button></div>' +
       '<div class="hint">Sin etiqueta o ilegible: pulse SN. El sistema le asigna el HU real por los códigos y cantidades.</div></div>' +
+      '<div class="paso"><label class="chk"><input type="checkbox" id="x-otra"' + (V.otra ? " checked" : "") + '> 📍 Esta paleta la encontré en OTRA ubicación</label>' +
+      (V.otra ? '<div class="row2"><div><label>UBICACIÓN SISTEMA</label><input id="x-us" placeholder="Ej. CNL-OUT-45" autocomplete="off" autocapitalize="characters" value="' + E(V.us || "") + '"></div><div><label>UBICACIÓN FÍSICA</label><input id="x-uf" placeholder="Ej. P5 MEDIO" autocomplete="off" autocapitalize="characters" value="' + E(V.uf || "") + '"></div></div><div class="hint">Escribe dónde la encontraste (canal en el sistema y ubicación física).</div>' : "") + "</div>" +
       '<div class="paso"><div class="row2"><div><label>SKU / EAN</label><input id="x-sku" placeholder="Escanee SKU o EAN" autocomplete="off" autocapitalize="characters" value="' + E(V.mara ? V.mara.codigo : "") + '"></div>' +
       '<div><label>UMA</label><input id="x-uma" readonly value="' + E(V.mara ? V.mara.uma || "" : "") + '"></div></div>' +
       '<label>DESCRIPCIÓN:</label><input id="x-desc" readonly value="' + E(V.mara ? V.mara.descripcion : "") + '">' +
@@ -204,6 +207,8 @@ const VAL = (function () {
     hu.oninput = () => { V.hu = hu.value.toUpperCase().replace(/\s/g, ""); clearTimeout(tHu); if (V.hu.length >= 10) tHu = setTimeout(() => { if (q("#x-hu") === hu && V.hu) sku.focus(); }, 350); };
     hu.onkeydown = e => { if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); clearTimeout(tHu); sku.focus(); } };
     hu.onchange = () => { if (V.hu) sku.focus(); };
+    q("#x-otra").onchange = e => { V.otra = e.target.checked; if (!V.otra) { V.us = ""; V.uf = ""; } auxPintarValidar(); if (V.otra && q("#x-us")) q("#x-us").focus(); };
+    if (q("#x-us")) { q("#x-us").oninput = e => { V.us = e.target.value.toUpperCase(); }; q("#x-uf").oninput = e => { V.uf = e.target.value.toUpperCase(); }; }
     cant.oninput = () => { const d = cant.value.replace(/\D/g, ""); if (d !== cant.value) cant.value = d; };
     q("#x-sn").onclick = () => { V.sn = !V.sn; if (V.sn) { V.hu = ""; } auxPintarValidar(); if (V.sn) sku.focus(); };
     sku.oninput = () => { clearTimeout(tSku); if (sku.value.trim().length >= 7) tSku = setTimeout(() => { if (q("#x-sku") === sku) auxBuscar(); }, 350); };
@@ -243,12 +248,13 @@ const VAL = (function () {
     const V = AX.V, huv = V.sn ? "SN" : (V.hu || "").trim();
     if (!huv) return auxMsg("Escanee el HU de la paleta o pulse SN si no tiene etiqueta.", "bad");
     if (!V.items.length) return auxMsg("Agrega al menos un producto a la paleta.", "bad");
+    if (V.otra && !(V.us || "").trim() && !(V.uf || "").trim()) return auxMsg("Escribe en qué ubicación (sistema o física) encontraste la paleta.", "bad");
     const n = V.editando || V.sig, b = q("#x-fpal"); b.disabled = true;
-    const { error } = await sb().rpc("val_guardar_paleta", { p_fase: V.fase, p_paleta: n, p_hu: huv, p_items: V.items.map(i => ({ codigo: i.codigo, desc: i.desc, cant: i.cant })), p_motivo: V.editando ? "Corrección del validador" : null });
+    const { error } = await sb().rpc("val_guardar_paleta", { p_fase: V.fase, p_paleta: n, p_hu: huv, p_items: V.items.map(i => ({ codigo: i.codigo, desc: i.desc, cant: i.cant })), p_motivo: V.editando ? "Corrección del validador" : null, p_ubic_sis: V.otra ? (V.us || "").trim() : null, p_ubic_fis: V.otra ? (V.uf || "").trim() : null });
     b.disabled = false;
     if (error) return auxMsg(error.message, "bad");
     toast("Paleta " + n + " guardada ✔");
-    V.items = []; V.hu = ""; V.sn = false; V.mara = null; V.editando = null; V.ed = null;
+    V.items = []; V.hu = ""; V.sn = false; V.mara = null; V.editando = null; V.ed = null; V.otra = false; V.us = ""; V.uf = "";
     await auxCargarPaletas(); auxPintarValidar();
   }
   async function auxBorrar() {
@@ -310,7 +316,7 @@ const VAL = (function () {
   /* Editor de paletas (lo usan el validador antes de cerrar y el personal en cualquier momento) */
   function editorPaletas(cu, ctx) {
     const V = ctx.st;
-    if (!V.ed) V.ed = ctx.paletas.map(p => ({ paleta: p.paleta, hu: p.hu, items: p.items.map(x => ({ codigo: x.codigo, desc: x.desc, cant: x.cant })), nc: "", nq: "", msg: "" }));
+    if (!V.ed) V.ed = ctx.paletas.map(p => ({ paleta: p.paleta, hu: p.hu, otra: !!(p.us || p.uf), us: p.us || "", uf: p.uf || "", items: p.items.map(x => ({ codigo: x.codigo, desc: x.desc, cant: x.cant })), nc: "", nq: "", msg: "" }));
     const tot = p => p.items.reduce((t, x) => t + (Number(x.cant) || 0), 0);
     if (!ctx.editable) {
       cu.innerHTML = (ctx.paletas.length ? ctx.paletas.map(p => '<div class="palc"><div class="ph"><b>PALETA ' + p.paleta + "</b><b>" + tot(p) + ' bultos</b></div><div style="font-weight:800;margin-bottom:4px">HU ' + E(p.hu) + "</div>" +
@@ -320,10 +326,15 @@ const VAL = (function () {
     const pintar = () => {
       cu.innerHTML = (V.ed.length ? V.ed.map((p, pi) => '<div class="palc"><div class="ph"><b>PALETA ' + p.paleta + "</b><b>" + tot(p) + ' bultos</b></div>' +
         '<div class="hurow2"><label>HU</label><input data-hu="' + pi + '" value="' + E(p.hu) + '" autocapitalize="characters"></div>' +
+        '<label class="chk" style="font-size:13px;margin:4px 0"><input type="checkbox" data-ot="' + pi + '"' + (p.otra ? " checked" : "") + '> 📍 Encontrada en otra ubicación</label>' +
+        (p.otra ? '<div class="addrow"><input data-us="' + pi + '" placeholder="Ubicación sistema" value="' + E(p.us) + '" autocapitalize="characters"><input data-uf="' + pi + '" placeholder="Ubicación física" value="' + E(p.uf) + '" autocapitalize="characters"></div>' : "") +
         p.items.map((x, k) => '<div class="it"><div><b>' + E(x.codigo) + '</b><small>' + E(x.desc) + '</small></div><input type="text" inputmode="numeric" pattern="[0-9]*" data-q="' + pi + "|" + k + '" value="' + x.cant + '"><button class="ic" data-x="' + pi + "|" + k + '">🗑️</button></div>').join("") +
         '<div class="addrow"><input data-nc="' + pi + '" placeholder="+ Código o EAN" value="' + E(p.nc) + '" autocapitalize="characters"><input data-nq="' + pi + '" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="Cant." value="' + E(p.nq) + '"><button class="btn w" data-add="' + pi + '">Agregar</button></div>' +
         (p.msg ? '<div class="msg bad">' + E(p.msg) + "</div>" : "") + '<button class="btn" data-save="' + pi + '">Guardar paleta ' + p.paleta + "</button></div>").join("") : '<p style="text-align:center;color:#777">Todavía no hay paletas guardadas.</p>');
       cu.querySelectorAll("[data-hu]").forEach(e => e.oninput = () => { V.ed[+e.dataset.hu].hu = e.value.toUpperCase().replace(/\s/g, ""); });
+      cu.querySelectorAll("[data-ot]").forEach(e => e.onchange = () => { const p = V.ed[+e.dataset.ot]; p.otra = e.checked; if (!p.otra) { p.us = ""; p.uf = ""; } pintar(); });
+      cu.querySelectorAll("[data-us]").forEach(e => e.oninput = () => { V.ed[+e.dataset.us].us = e.value.toUpperCase(); });
+      cu.querySelectorAll("[data-uf]").forEach(e => e.oninput = () => { V.ed[+e.dataset.uf].uf = e.value.toUpperCase(); });
       cu.querySelectorAll("[data-q]").forEach(e => e.onchange = () => { const [a, b] = e.dataset.q.split("|"); V.ed[+a].items[+b].cant = e.value; pintar(); });
       cu.querySelectorAll("[data-nc]").forEach(e => e.oninput = () => { V.ed[+e.dataset.nc].nc = e.value; });
       cu.querySelectorAll("[data-nq]").forEach(e => e.oninput = () => { V.ed[+e.dataset.nq].nq = e.value; });
@@ -348,8 +359,9 @@ const VAL = (function () {
           toast("Paleta " + p.paleta + " borrada"); V.ed = null; return ctx.recargar();
         }
         if (malos) { p.msg = "Todas las cantidades deben ser enteros mayores a 0."; return pintar(); }
+        if (p.otra && !(p.us || "").trim() && !(p.uf || "").trim()) { p.msg = "Escribe la ubicación (sistema o física) donde se encontró."; return pintar(); }
         e.disabled = true;
-        const { error } = await sb().rpc("val_guardar_paleta", { p_fase: ctx.fase, p_paleta: p.paleta, p_hu: p.hu, p_items: p.items.map(x => ({ codigo: x.codigo, desc: x.desc, cant: Number(x.cant) })), p_motivo: ctx.motivo || "Corrección del validador" });
+        const { error } = await sb().rpc("val_guardar_paleta", { p_fase: ctx.fase, p_paleta: p.paleta, p_hu: p.hu, p_items: p.items.map(x => ({ codigo: x.codigo, desc: x.desc, cant: Number(x.cant) })), p_motivo: ctx.motivo || "Corrección del validador", p_ubic_sis: p.otra ? (p.us || "").trim() : null, p_ubic_fis: p.otra ? (p.uf || "").trim() : null });
         if (error) { p.msg = error.message; return pintar(); }
         toast("Paleta " + p.paleta + " guardada ✔"); V.ed = null; ctx.recargar();
       });
@@ -566,11 +578,18 @@ const VAL = (function () {
     q("#cr-fo").onchange = () => { ST.fo = q("#cr-fo").value; };
     if (ST.fo && fos.includes(ST.fo)) staffCalcular();
   }
-  async function datosFO(fo) {
+  let UB = true;   // false si la base aún no tiene las columnas de ubicación (hasta correr el SQL nuevo)
+  const selReg = () => "id,fase,paleta,hu,codigo,descripcion,cantidad,creado" + (UB ? ",ubic_sis,ubic_fis" : "");
+  async function regsFase(fase) {
+    const go = () => leerTodo((a, b) => sb().from("val_registros").select("paleta,hu,codigo,descripcion,cantidad,creado" + (UB ? ",ubic_sis,ubic_fis" : "")).eq("fase", fase).order("paleta").order("id").range(a, b));
+    try { return await go(); } catch (e) { if (UB && /ubic_/.test(String((e && e.message) || e))) { UB = false; return go(); } throw e; }
+  }
+  async function datosFO(fo) { try { return await datosFO0(fo); } catch (e) { if (UB && /ubic_/.test(String((e && e.message) || e))) { UB = false; return datosFO0(fo); } throw e; } }
+  async function datosFO0(fo) {
     const por = (t, cols, col, ord) => leerTodo((a, b) => sb().from(t).select(cols).eq(col, fo).order(ord || "id").range(a, b));
     const [fases, stock0, regs0, com] = await Promise.all([
       por("val_fases", "fase,fo,canal_sistema,canal_fisico,cono,estado,inicio,fin,validador,cliente,transportista,placa,asistente_despacho,rampa,destino,llegada_ut", "fo", "fase"), por("val_esperado", "id,fase,material,descripcion,un,cantidad", "fo"),
-      por("val_registros", "id,fase,paleta,hu,codigo,descripcion,cantidad,creado", "fo"), por("val_comentarios", "fase,codigo,comentario,usuario,actualizado", "fo", "fase")]);
+      por("val_registros", selReg(), "fo"), por("val_comentarios", "fase,codigo,comentario,usuario,actualizado", "fo", "fase")]);
     const fasesIds = fases.map(f => f.fase);
     let pick = await por("val_picking", "id,fase,status,hu,producto,descripcion,ctd_prev,ctd_real,confirmado_por,fecha_conf,hora_conf", "fo");
     let stock = stock0, regs = regs0;
@@ -581,7 +600,7 @@ const VAL = (function () {
     if (fasesIds.length) {
       pick = await porFases("val_picking", "id,fase,status,hu,producto,descripcion,ctd_prev,ctd_real,confirmado_por,fecha_conf,hora_conf", pick);
       stock = await porFases("val_esperado", "id,fase,material,descripcion,un,cantidad", stock);
-      regs = await porFases("val_registros", "id,fase,paleta,hu,codigo,descripcion,cantidad,creado", regs);
+      regs = await porFases("val_registros", selReg(), regs);
     }
     const pic = await leerTodo((a, b) => sb().from("val_picadores").select("usuario,nombre,supervisor,grupo").order("usuario").range(a, b)), U = {};
     pic.forEach(p => { U[String(p.usuario).toUpperCase()] = [{ nombre: p.nombre, sup: p.supervisor, grupo: p.grupo || "" }]; });
@@ -615,9 +634,9 @@ const VAL = (function () {
   /* ---- Detalle de una fase para la administradora / asistente (como la pantalla del auxiliar) ---- */
   async function staffFaseDetalle(c, fase) {
     const f = (ST.fases || []).find(x => x.fase === fase) || { fase };
-    c.innerHTML = '<div class="vx" style="max-width:900px"><div class="top"><span class="tag">' + E(f.canal_sistema || "") + " | " + E(f.canal_fisico || "") + '</span><span><button class="btn w sm" id="fd-refresh" style="margin-right:6px">🔄 Actualizar</button><button class="btn w sm" id="fd-volver">← Volver a fases</button></span></div>' +
+    c.innerHTML = '<div class="vx" style="max-width:none"><div class="top"><span class="tag">' + E(f.canal_sistema || "") + " | " + E(f.canal_fisico || "") + '</span><span><button class="btn w sm" id="fd-refresh" style="margin-right:6px">🔄 Actualizar</button><button class="btn w sm" id="fd-volver">← Volver a fases</button></span></div>' +
       '<div class="fofase">FO: ' + E(f.fo || "-") + " · FASE: " + E(fase) + " · " + E(f.estado || "") + (f.validador ? " · Validador: " + E(f.validador) : "") + "</div>" +
-      '<div class="tabs" style="max-width:860px"><button data-fd="reg">📋 Registros</button><button data-fd="pal">✏️ Paletas</button><button data-fd="stock">📦 Stock entregas</button><button data-fd="pick">🧾 Picking</button></div>' +
+      '<div class="tabs" style="max-width:760px"><button data-fd="reg">📋 Registros</button><button data-fd="pal">✏️ Paletas</button><button data-fd="pick">🧾 Picking</button></div>' +
       (f.estado === "CERRADO" ? '<p class="rel"><button class="reab" data-reabrir="' + E(fase) + '">↩ Reabrir fase</button></p>' : "") + '<div id="cr-vista" style="margin-top:8px"></div></div>';
     q("#fd-volver").onclick = () => { ST.soloFase = null; ST.soloFaseId = null; ST.refrescar = null; staffFases(c); };
     const rb = c.querySelector("[data-reabrir]"); if (rb) rb.onclick = async () => { if (!confirm("¿Reabrir la fase " + fase + "?\n\nVolverá a EN PROCESO y el validador podrá seguir contando.")) return; const { error } = await sb().rpc("val_reabrir_fase", { p_fase: fase }); if (error) return alert(error.message); toast("Fase reabierta"); staffFases(c); };
@@ -628,29 +647,22 @@ const VAL = (function () {
       const cu = q("#cr-vista"); cu.innerHTML = '<p class="rel">Cargando…</p>';
       try {
         if (t === "reg") {
-          const regs = await leerTodo((a, b) => sb().from("val_registros").select("paleta,hu,codigo,descripcion,cantidad,creado").eq("fase", fase).order("paleta").order("id").range(a, b));
+          const regs = await regsFase(fase);
           const P = {}; regs.forEach(r => { (P[r.paleta] = P[r.paleta] || { paleta: r.paleta, hu: r.hu, items: [], t: r.creado }).items.push(r); });
           const pal = Object.values(P).sort((a, b) => a.paleta - b.paleta), tot = regs.reduce((t0, r) => t0 + r.cantidad, 0);
-          let est = []; try { const r2 = await sb().rpc("val_vista_stock", { p_fase: fase, p_vista: "FASE" }); est = r2.data || []; } catch (e) {}
-          cu.innerHTML = '<div class="kpis"><div class="kpi"><b>' + pal.length + '</b><span>paletas registradas</span></div><div class="kpi"><b>' + tot + '</b><span>bultos contados</span></div><div class="kpi"><b>' + new Set(regs.map(r => r.codigo)).size + '</b><span>códigos distintos</span></div></div>' +
-            '<h4 style="margin:18px 0 6px">Cantidad total que debe tener la fase, por código</h4>' +
-            '<div class="filtros-vs"><input type="text" id="fd-q" placeholder="🔎 Buscar por código o descripción" style="min-width:260px"><button class="btn-v g" id="fd-act" style="margin:0">🔄 Actualizar</button><label style="display:inline-flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox" id="fd-dif"> Solo diferencias</label><span class="rel" id="fd-n"></span></div><div id="fd-est"></div>';
-          const pintarEst = () => {
-            const t = (q("#fd-q").value || "").toUpperCase().trim(), dif = q("#fd-dif").checked;
-            const fl = est.filter(x => (!t || (String(x.codigo) + " " + (x.descripcion || "")).toUpperCase().includes(t)) && (!dif || x.status !== "CUADRADO"));
-            q("#fd-n").textContent = fl.length + " de " + est.length + " códigos";
-            q("#fd-est").innerHTML = '<div style="overflow-x:auto"><table class="tbl-vs"><tr><th>Código</th><th>Descripción</th><th>UN</th><th>Debe ser (total fase)</th><th>Contado</th><th>Dif.</th><th>Status</th><th>Comentario</th></tr>' +
-              (fl.map(x => "<tr><td><b>" + E(x.codigo) + "</b></td><td>" + E(x.descripcion || "") + "</td><td>" + E(x.un || "") + "</td><td style='font-size:15px'><b>" + x.solicitado + "</b></td><td><b>" + x.contado + "</b></td><td style='font-weight:800;color:" + (x.diferencia < 0 ? "#e30a17" : x.diferencia > 0 ? "#d98a00" : "#00a862") + "'>" + (x.diferencia > 0 ? "+" : "") + x.diferencia + "</td><td style='font-weight:800;color:" + (ESTADO_COLOR[x.status] || "#333") + "'>" + E(x.status) + "</td><td class='d'>" + E(x.comentario || "") + "</td></tr>").join("") || '<tr><td colspan="8" style="color:#888">Sin códigos para mostrar.</td></tr>') + "</table></div>";
-          };
-          q("#fd-q").oninput = pintarEst; q("#fd-dif").onchange = pintarEst; q("#fd-act").onclick = () => { toast("Actualizando…"); abrir("reg"); };
-          pintarEst();
+          const kp = '<div class="kpis"><div class="kpi"><b>' + pal.length + '</b><span>paletas registradas</span></div><div class="kpi"><b>' + tot + '</b><span>bultos contados</span></div><div class="kpi"><b>' + new Set(regs.map(r => r.codigo)).size + '</b><span>códigos distintos</span></div><div class="kpi' + (regs.some(r => r.ubic_sis || r.ubic_fis) ? ' r' : '') + '"><b>' + new Set(regs.filter(r => r.ubic_sis || r.ubic_fis).map(r => r.paleta)).size + '</b><span>paletas en otra ubicación</span></div></div>';
+          let ca; try { ca = await cargar(); } catch (e) { cu.innerHTML = kp + '<div class="avisos">' + E(e.message || e) + "</div>"; return; }
+          const { dat, res } = ca; ST.fp = ST.fp || {}; ST.fp.fase = window.CRUCE.clean(fase);
+          cu.innerHTML = '<div class="kpis"><div class="kpi"><b>' + pal.length + '</b><span>paletas registradas</span></div><div class="kpi"><b>' + tot + '</b><span>bultos contados</span></div><div class="kpi"><b>' + new Set(regs.map(r => r.codigo)).size + '</b><span>códigos distintos</span></div><div class="kpi' + (regs.some(r => r.ubic_sis || r.ubic_fis) ? ' r' : '') + '"><b>' + new Set(regs.filter(r => r.ubic_sis || r.ubic_fis).map(r => r.paleta)).size + '</b><span>paletas en otra ubicación</span></div></div>' +
+            '<h4 style="margin:18px 0 6px">Cruce de la fase: stock entregas · picking · registrado</h4><div id="fd-cons"></div>';
+          pickConsolidado(res, dat, q("#fd-cons"), ST.fp, { editar: true, fijo: true, recargar: () => { cache = null; abrir("reg"); } });
         } else if (t === "pal") {
-          const regs = await leerTodo((a, b) => sb().from("val_registros").select("paleta,hu,codigo,descripcion,cantidad,creado").eq("fase", fase).order("paleta").order("id").range(a, b));
-          const P = {}; regs.forEach(r => { (P[r.paleta] = P[r.paleta] || { paleta: r.paleta, hu: r.hu, items: [] }).items.push(r); });
+          const regs = await regsFase(fase);
+          const P = {}; regs.forEach(r => { (P[r.paleta] = P[r.paleta] || { paleta: r.paleta, hu: r.hu, us: r.ubic_sis || "", uf: r.ubic_fis || "", items: [] }).items.push(r); });
           const pal = Object.values(P).sort((a, b) => a.paleta - b.paleta), tot = regs.reduce((t0, r) => t0 + r.cantidad, 0);
-          cu.innerHTML = '<div class="kpis"><div class="kpi"><b>' + pal.length + '</b><span>paletas registradas</span></div><div class="kpi"><b>' + tot + '</b><span>bultos contados</span></div><div class="kpi"><b>' + new Set(regs.map(r => r.codigo)).size + '</b><span>códigos distintos</span></div></div>' +
+          cu.innerHTML = '<div class="kpis"><div class="kpi"><b>' + pal.length + '</b><span>paletas registradas</span></div><div class="kpi"><b>' + tot + '</b><span>bultos contados</span></div><div class="kpi"><b>' + new Set(regs.map(r => r.codigo)).size + '</b><span>códigos distintos</span></div><div class="kpi' + (regs.some(r => r.ubic_sis || r.ubic_fis) ? ' r' : '') + '"><b>' + new Set(regs.filter(r => r.ubic_sis || r.ubic_fis).map(r => r.paleta)).size + '</b><span>paletas en otra ubicación</span></div></div>' +
             (pal.length ? '<p class="rel">Puedes <b>corregir cualquier paleta</b> (HU, cantidades, agregar o quitar códigos) aunque la validación ya esté cerrada. Cada cambio queda registrado.</p><div id="fd-pal" class="vx cajas"></div>' : '<div class="avisos">El validador todavía no ha registrado paletas en esta fase.</div>');
-          if (pal.length) editorPaletas(q("#fd-pal"), { fase, paletas: pal.map(p => ({ paleta: p.paleta, hu: p.hu, items: p.items.map(x => ({ codigo: x.codigo, desc: x.descripcion || "", cant: x.cantidad })) })), st: {}, editable: true, motivo: "Corrección de la asistente/administradora", recargar: () => abrir("pal") });
+          if (pal.length) editorPaletas(q("#fd-pal"), { fase, paletas: pal.map(p => ({ paleta: p.paleta, hu: p.hu, us: p.us, uf: p.uf, items: p.items.map(x => ({ codigo: x.codigo, desc: x.descripcion || "", cant: x.cantidad })) })), st: {}, editable: true, motivo: "Corrección de la asistente/administradora", recargar: () => abrir("pal") });
         } else if (t === "stock") { const { dat, res } = await cargar(); ST.vista = "stock"; ST.soloFaseId = fase; ST.soloFase = new Set(dat.stock.filter(x => !x.fase || window.CRUCE.clean(x.fase) === window.CRUCE.clean(fase)).map(x => window.CRUCE.clean(x.material))); staffVistaStock(res, dat); }
         else { const { dat, res } = await cargar(); ST.vista = "pick"; ST.fp = ST.fp || {}; ST.fp.fase = window.CRUCE.clean(fase); staffVistaPicking(res, dat); }
       } catch (e) { cu.innerHTML = '<div class="avisos">' + E(e.message || e) + "</div>"; }
@@ -747,17 +759,21 @@ const VAL = (function () {
 
   /* Picking: tres vistas — cruce consolidado (stock · picking · registrado), HU y paletas del validador, y detalle de tareas */
   function staffVistaPicking(res, dat) {
-    const cu = q("#cr-vista"), F = ST.fp = ST.fp || {}; F.modo = F.modo || "cons";
-    cu.innerHTML = '<div class="tabs" style="max-width:760px"><button data-vm="cons">Cruce consolidado</button><button data-vm="hu">HU y paletas</button><button data-vm="tar">Tareas de picking</button></div><div id="vp-cuerpo"></div>';
+    const cu = q("#cr-vista"), F = ST.fp = ST.fp || {}; if (!F.modo || F.modo === "cons") F.modo = "hu";
+    cu.innerHTML = '<div class="tabs" style="max-width:1100px"><button data-vm="hu">HU y paletas</button><button data-vm="cant">Errores de cantidad</button><button data-vm="canal">Paletas en otro canal</button><button data-vm="tar">Tareas de picking</button></div><div id="vp-cuerpo"></div>';
     cu.querySelectorAll("[data-vm]").forEach(b => { b.classList.toggle("on", b.dataset.vm === F.modo); b.onclick = () => { F.modo = b.dataset.vm; staffVistaPicking(res, dat); }; });
-    if (F.modo === "cons") return pickConsolidado(res, dat, q("#vp-cuerpo"), F);
+    if (F.modo === "canal") return pickCanal(res, dat, q("#vp-cuerpo"), F);
+    if (F.modo === "cant") return pickCantidad(res, dat, q("#vp-cuerpo"), F);
     if (F.modo === "hu") return pickHU(res, dat, q("#vp-cuerpo"), F);
     return staffVistaPickingTareas(res, dat);
   }
   function selFase(dat, F) { return '<select id="vp-fase"><option value="">Todas las fases</option>' + dat.fases.map(f => '<option' + (F.fase === window.CRUCE.clean(f.fase) ? " selected" : "") + ">" + E(f.fase) + "</option>").join("") + "</select>"; }
   /* Una sola tabla: lo programado (stock entregas), lo preparado (picking) y lo que registró el validador, contrastado con el picking */
-  function pickConsolidado(res, dat, cu, F) {
-    const C = window.CRUCE, fases = F.fase ? [F.fase] : (res.fases || []).filter(x => dat.fases.some(f => C.clean(f.fase) === C.clean(x)));
+  function pickConsolidado(res, dat, cu, F, opt) {
+    opt = opt || {};
+    const C = window.CRUCE, unDe = {}; res.filas.forEach(f => { unDe[C.clean(f.codigo)] = f.un; }); const COMS = {}; dat.com.forEach(c => { COMS[C.clean(c.fase) + "|" + C.clean(c.codigo)] = c; }); const mia = (typeof usuarioActual !== "undefined" && usuarioActual && usuarioActual.nombre) || ST.yo;
+    const refrescar = () => { if (opt.recargar) opt.recargar(); else pickConsolidado(res, dat, cu, F, opt); };
+    const fases = F.fase ? [F.fase] : (res.fases || []).filter(x => dat.fases.some(f => C.clean(f.fase) === C.clean(x)));
     const stk = {};   // stock programado por fase|código
     const fSolo = fases.length === 1 ? fases[0] : (dat.fases.length === 1 ? C.clean(dat.fases[0].fase) : "");
     const porFase = {}; dat.stock.forEach(r => { const fa = C.clean(r.fase) || fSolo || ("SF" + res.fo); (porFase[fa] = porFase[fa] || []).push(r); });
@@ -771,16 +787,112 @@ const VAL = (function () {
     const solo = F.soloDif === true, t = (F.q || "").toUpperCase().trim();
     const vis = filas.filter(r => (!solo || r.status !== "CUADRADO") && (!t || (r.codigo + " " + r.desc).toUpperCase().includes(t)));
     const hayStock = dat.stock.length > 0, hayPk = dat.pick.length > 0;
+    const comEditor = (r, i) => { const ex = COMS[C.clean(r.fase) + "|" + C.clean(r.codigo)], falta = r.status === "FALTANTE" || r.status === "PENDIENTE" || r.status === "AJUSTE";
+      return '<div class="comrow' + (falta ? "" : " sin-n") + '">' + (falta ? '<input type="number" min="1" placeholder="No cargado" data-n="' + i + '" title="Cajas que NO se cargaron en el camión">' : "") + '<input type="text" data-t="' + i + '" value="' + E(ex ? ex.comentario : "") + '" placeholder="Comentario (ej. ajuste por capacidad del transporte)"><button class="btn-v" data-g="' + i + '" title="Guardar comentario">💾</button></div>' + (ex && ex.usuario ? '<div class="quien">Por ' + E(ex.usuario) + (ex.actualizado ? " · " + fmtTs(ex.actualizado) : "") + "</div>" : ""); };
     const ref = hayPk ? "PICKING (lo que realmente se preparó)" : "STOCK ENTREGAS (no hay picking cargado)";
     cu.innerHTML = '<p class="rel">Referencia del cruce: <b>' + ref + "</b>. El stock entregas se muestra solo como lo programado; si el picking preparó menos (por espacio, balanza, etc.) se compara contra el picking.</p>" +
-      '<div class="filtros-vs">' + selFase(dat, F) + ' <input type="text" id="vp-q" placeholder="🔎 Código o descripción" value="' + E(F.q || "") + '" style="min-width:220px"> <label style="display:inline-flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox" id="vp-dif"' + (solo ? " checked" : "") + '> Solo diferencias</label> <button class="btn-v g" id="vp-xls">📥 Descargar</button> <span class="rel">' + vis.length + " de " + filas.length + " códigos</span></div>" +
-      '<div style="overflow-x:auto"><table class="tbl-vs"><tr><th>Fase</th><th>Código</th><th>Descripción</th><th>Stock entrega<br><small>(programado)</small></th><th>Picking<br><small>(preparado)</small></th><th>Registrado<br><small>(validador)</small></th><th>Dif. vs ' + (hayPk ? "picking" : "stock") + "</th><th>Status</th><th>Comentario</th></tr>" +
-      (vis.map(r => "<tr><td>" + E(r.fase) + "</td><td><b>" + E(r.codigo) + "</b></td><td>" + E(r.desc) + "</td><td>" + (r.stock == null ? "—" : r.stock) + "</td><td style='font-weight:800'>" + (r.pick == null ? "—" : r.pick + (r.ab ? " *" : "")) + "</td><td><b>" + r.reg + "</b></td><td style='font-weight:800;color:" + (r.dif < 0 ? "#e30a17" : r.dif > 0 ? "#d98a00" : "#00a862") + "'>" + (r.dif > 0 ? "+" : "") + r.dif + "</td><td style='font-weight:800;color:" + (ESTADO_COLOR[r.status] || "#333") + "'>" + E(r.status) + "</td><td class='d'>" + E(r.stock != null && r.pick != null && r.stock !== r.pick ? ("Programado " + r.stock + ", se preparó " + r.pick + (r.com ? " · " : "")) : "") + E(r.com || "") + "</td></tr>").join("") || '<tr><td colspan="9" style="color:#888">Sin códigos para mostrar.</td></tr>') + "</table></div>" +
+      '<div class="filtros-vs">' + (opt.fijo ? "" : selFase(dat, F)) + ' <input type="text" id="vp-q" placeholder="🔎 Código o descripción" value="' + E(F.q || "") + '" style="min-width:260px"> <label style="display:inline-flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox" id="vp-dif"' + (solo ? " checked" : "") + '> Solo diferencias</label> <button class="btn-v g" id="vp-act">🔄 Actualizar</button> <button class="btn-v g" id="vp-xls">📥 Descargar</button> <span class="rel">' + vis.length + " de " + filas.length + " códigos</span></div>" +
+      '<div style="overflow-x:auto"><table class="tbl-vs tbl-ancha"><tr>' + (opt.fijo ? "" : "<th>Fase</th>") + '<th>Código</th><th>Descripción</th><th>UN</th><th>Stock entrega<br><small>(programado)</small></th><th>Picking<br><small>(preparado)</small></th><th>Registrado<br><small>(validador)</small></th><th>Dif. vs ' + (hayPk ? "picking" : "stock") + "</th><th>Status</th><th>Comentario</th></tr>" +
+      (vis.map((r, i) => "<tr>" + (opt.fijo ? "" : "<td>" + E(r.fase) + "</td>") + "<td><b>" + E(r.codigo) + "</b></td><td>" + E(r.desc) + "</td><td>" + E(unDe[r.codigo] || "") + "</td><td>" + (r.stock == null ? "—" : r.stock) + "</td><td style='font-weight:800'>" + (r.pick == null ? "—" : r.pick + (r.ab ? " *" : "")) + "</td><td><b>" + r.reg + "</b></td><td style='font-weight:800;color:" + (r.dif < 0 ? "#e30a17" : r.dif > 0 ? "#d98a00" : "#00a862") + "'>" + (r.dif > 0 ? "+" : "") + r.dif + "</td><td style='font-weight:800;color:" + (ESTADO_COLOR[r.status] || "#333") + "'>" + E(r.status) + "</td><td class='com'>" + (r.stock != null && r.pick != null && r.stock !== r.pick ? "<div class='d'>Programado " + r.stock + ", se preparó " + r.pick + "</div>" : "") + (opt.editar ? comEditor(r, i) : E(r.com || "")) + "</td></tr>").join("") || '<tr><td colspan="10" style="color:#888">Sin códigos para mostrar.</td></tr>') + "</table></div>" +
       (hayPk ? '<p class="rel">* = picking aún sin confirmar (cantidad prevista).</p>' : "") + (hayStock || hayPk ? "" : '<div class="avisos">No hay stock entregas ni picking cargado.</div>');
-    q("#vp-fase").onchange = e => { F.fase = e.target.value ? C.clean(e.target.value) : ""; pickConsolidado(res, dat, cu, F); };
-    q("#vp-q").onchange = e => { F.q = e.target.value; pickConsolidado(res, dat, cu, F); };
-    q("#vp-dif").onchange = e => { F.soloDif = e.target.checked; pickConsolidado(res, dat, cu, F); };
+    if (q("#vp-fase")) q("#vp-fase").onchange = e => { F.fase = e.target.value ? C.clean(e.target.value) : ""; pickConsolidado(res, dat, cu, F, opt); };
+    q("#vp-q").oninput = e => { F.q = e.target.value; const pos = e.target.selectionStart; pickConsolidado(res, dat, cu, F, opt); const n = q("#vp-q"); n.focus(); n.setSelectionRange(pos, pos); };
+    q("#vp-dif").onchange = e => { F.soloDif = e.target.checked; pickConsolidado(res, dat, cu, F, opt); };
+    q("#vp-act").onclick = () => { toast("Actualizando…"); refrescar(); };
+    cu.querySelectorAll("[data-g]").forEach(b => b.onclick = async () => {
+      const i = +b.dataset.g, r = vis[i], c = C.clean(r.codigo), fa = r.fase, n = Number((cu.querySelector('[data-n="' + i + '"]') || {}).value || 0), t = cu.querySelector('[data-t="' + i + '"]').value.trim();
+      const texto = (n > 0 && !/No se cargó \d+ cajas/.test(t) ? "No se cargó " + n + " cajas. " : "") + t; b.disabled = true; let er;
+      if (!texto) er = (await sb().from("val_comentarios").delete().eq("fase", fa).eq("codigo", c)).error;
+      else er = (await sb().from("val_comentarios").upsert({ fase: fa, codigo: c, fo: res.fo, descripcion: r.desc || null, comentario: texto, usuario: mia || null, actualizado: new Date().toISOString() }, { onConflict: "fase,codigo" })).error;
+      if (er) { b.disabled = false; return alert(er.message); }
+      toast("Comentario guardado ✔"); refrescar();
+    });
     q("#vp-xls").onclick = () => xlsConEncabezado("CRUCE_CONSOLIDADO_FO_" + res.fo + ".xlsx", "CRUCE", "CRUCE CONSOLIDADO · FO " + res.fo, dat, F.fase || null, ["FASE", "CODIGO", "DESCRIPCION", "STOCK ENTREGA (PROGRAMADO)", "PICKING (PREPARADO)", "REGISTRADO (VALIDADOR)", "DIFERENCIA VS REFERENCIA", "STATUS", "COMENTARIO"], vis.map(r => [r.fase, r.codigo, r.desc, r.stock == null ? "" : r.stock, r.pick == null ? "" : r.pick, r.reg, r.dif, r.status, r.com || ""]), [12, 12, 44, 14, 14, 14, 14, 14, 50]);
+  }
+
+
+  /* ---- Errores de cantidad: lo que el picker programó / confirmó vs. lo que realmente salió (contó el validador) ---- */
+  function pickCantidad(res, dat, cu, F) {
+    const C = window.CRUCE, cr = res.cruceHU;
+    if (!cr || cr.sinPicking) { cu.innerHTML = '<div class="avisos">Este viaje no tiene PICKING cargado, no se puede atribuir la diferencia a un HU ni a un picador.</div>'; return; }
+    const prog = {};   // programado y confirmado por fase|hu|código
+    dat.pick.filter(r => String(r.status || "").toUpperCase() !== "A").forEach(r => { const k = C.clean(r.fase) + "|" + C.huKey(r.hu) + "|" + C.clean(r.producto); const o = prog[k] = prog[k] || { prev: 0, real: 0, conf: true }; o.prev += Number(r.ctd_prev) || 0; o.real += Number(r.ctd_real) || 0; if (String(r.status || "").toUpperCase() !== "C") o.conf = false; });
+    const fa = res.E && res.E.esc ? res.E.esc : [];
+    const L = (res.eri || []).filter(e => !F.fase || C.clean(e.fase) === F.fase).filter(e => e.hu && e.hu !== "—" && e.hu !== "NO ENCONTRADO").map(e => {
+      const h = cr.hus.find(x => x.hu === e.hu && x.fase === C.clean(e.fase)) || {}, d = (h.dif || []).find(x => x.codigo === C.clean(e.codigo)) || {}, p = prog[C.clean(e.fase) + "|" + C.huKey(e.hu) + "|" + C.clean(e.codigo)] || {};
+      const f = fa.indexOf(C.clean(e.fase)) >= 0 ? 1000 : 1, prev = p.prev != null ? Math.round(p.prev / f) : null, conf = d.esp != null ? d.esp : null, cont = (d.esp != null ? d.reg : null);
+      const q0 = Math.abs(e.dif), falta = e.status === "FALTANTE";
+      const que = falta ? (conf != null ? "Confirmó " + conf + " pero solo salieron " + (cont != null ? cont : conf - q0) + ": confirmó " + q0 + " de más (o no la extrajo)" : "Confirmó de más / no extrajo todo") : "Extrajo " + q0 + " más de lo que confirmó";
+      return { fase: e.fase, hu: e.hu, codigo: e.codigo, desc: e.desc, picador: e.resp || e.usuarioPicking || "—", fecha: e.fecha, prev, conf, cont, dif: e.dif, status: e.status, que, menos: prev != null && conf != null && conf < prev, abierta: p.conf === false };
+    });
+    const falt = L.filter(x => x.dif < 0), sob = L.filter(x => x.dif > 0), per = {};
+    L.forEach(x => { const o = per[x.picador] = per[x.picador] || { n: x.picador, falt: 0, sob: 0, tareas: 0 }; o.tareas++; if (x.dif < 0) o.falt += -x.dif; else o.sob += x.dif; });
+    cu.innerHTML = '<p class="rel">Compara lo que el picker <b>confirmó</b> en cada HU contra lo que el validador <b>contó</b>. Si confirmó 4 y solo salieron 3, es un <b>faltante</b> (confirmó de más); si confirmó 4 y salieron 5, es un <b>sobrante</b> (extrajo de más). «Programado» es lo que debía picar según el sistema; si confirmó menos que lo programado se marca <b>confirmó menos</b>.' + (cr.sinPicking ? "" : "") + "</p>" +
+      '<div class="filtros-vs">' + selFase(dat, F) + ' <button class="btn-v g" id="vp-xls">📥 Descargar</button></div>' +
+      '<div class="kpis"><div class="kpi r"><b>' + falt.reduce((t, x) => t - x.dif, 0) + '</b><span>bultos faltantes (confirmó de más)</span></div><div class="kpi o"><b>' + sob.reduce((t, x) => t + x.dif, 0) + '</b><span>bultos sobrantes (extrajo de más)</span></div><div class="kpi"><b>' + L.length + '</b><span>HU / códigos con error</span></div></div>' +
+      '<div style="overflow-x:auto"><table class="tbl-vs tbl-ancha"><tr><th>Picador</th><th>HU</th><th>Código</th><th>Descripción</th><th>Programado</th><th>Picking confirmó</th><th>Validador contó</th><th>Dif.</th><th>Qué pasó</th></tr>' +
+      (L.map(x => "<tr><td><b>" + E(x.picador) + "</b><div class='d'>" + E(x.fecha || "") + "</div></td><td>" + E(x.hu) + "<div class='d'>" + E(x.fase) + "</div></td><td><b>" + E(x.codigo) + "</b></td><td class='d'>" + E(x.desc || "") + "</td><td>" + (x.prev == null ? "—" : x.prev) + (x.menos ? "<div class='d' style='color:#d98a00'>confirmó menos</div>" : "") + "</td><td>" + (x.conf == null ? "—" : x.conf) + (x.abierta ? " *" : "") + "</td><td><b>" + (x.cont == null ? "—" : x.cont) + "</b></td><td style='font-weight:800;color:" + (x.dif < 0 ? "#e30a17" : "#d98a00") + "'>" + (x.dif > 0 ? "+" : "") + x.dif + "</td><td style='font-weight:700'>" + E(x.que) + "</td></tr>").join("") || '<tr><td colspan="9" style="color:#00a862;font-weight:700">✔ No hay diferencias de cantidad atribuidas a un HU' + (res.avisos.some(a => /aún no está cerrada/.test(a)) ? " (la validación aún no está cerrada, los códigos pendientes no se cuentan)" : "") + ".</td></tr>") + "</table></div>" +
+      '<h4 style="margin:18px 0 4px">Por picador</h4><div style="overflow-x:auto"><table class="tbl-vs"><tr><th>Picador</th><th>Líneas con error</th><th>Bultos faltantes</th><th>Bultos sobrantes</th></tr>' + (Object.values(per).sort((a, b) => b.tareas - a.tareas).map(o => "<tr><td><b>" + E(o.n) + "</b></td><td>" + o.tareas + "</td><td style='color:#e30a17;font-weight:700'>" + o.falt + "</td><td style='color:#d98a00;font-weight:700'>" + o.sob + "</td></tr>").join("") || '<tr><td colspan="4" style="color:#888">—</td></tr>') + "</table></div>" + '<p class="rel">* picking aún sin confirmar (cantidad prevista).</p>';
+    q("#vp-fase").onchange = e => { F.fase = e.target.value ? C.clean(e.target.value) : ""; pickCantidad(res, dat, cu, F); };
+    q("#vp-xls").onclick = () => xlsConEncabezado("ERRORES_CANTIDAD_FO_" + res.fo + ".xlsx", "CANTIDAD", "ERRORES DE CANTIDAD · FO " + res.fo, dat, F.fase || null, ["PICADOR", "FECHA CONF.", "FASE", "HU", "CODIGO", "DESCRIPCION", "PROGRAMADO", "PICKING CONFIRMO", "VALIDADOR CONTO", "DIFERENCIA", "QUE PASO"], L.map(x => [x.picador, x.fecha || "", x.fase, x.hu, x.codigo, x.desc || "", x.prev == null ? "" : x.prev, x.conf == null ? "" : x.conf, x.cont == null ? "" : x.cont, x.dif, x.que]), [28, 14, 12, 26, 12, 40, 12, 14, 14, 10, 52]);
+  }
+  /* ---- Paletas que el picker dejó en otro canal / pasillo / lado ---- */
+  function parseCanal(t) {
+    const s = String(t || "").toUpperCase().replace(/\s+/g, " ").trim(), nums = [];
+    (s.match(/\d+(?:\s*-\s*\d+)?/g) || []).forEach(x => { const m = x.match(/(\d+)\s*-\s*(\d+)/); if (m && +m[2] >= +m[1] && +m[2] - +m[1] <= 30) for (let n = +m[1]; n <= +m[2]; n++) nums.push(n); else x.split("-").forEach(y => nums.push(Number(y))); });
+    const pm = s.match(/\bP\s*(\d+)/);
+    const lado = (s.match(/\b(?:LADO\s*)?([AB])\b/) || [])[1] || "", par = /\bIMPAR\b/.test(s) ? "IMPAR" : /\bPAR\b/.test(s) ? "PAR" : "", zona = (s.match(/FONDO|MEDIO|FRENTE|PEATONAL/) || [])[0] || "";
+    return { s, nums, pas: pm ? "P" + pm[1] : "", lado, par, zona, stech: /STECH/.test(s) };
+  }
+  /** a = canal donde DEBÍA estar (fase del HU), b = canal donde apareció (fase donde lo registró el validador) */
+  function confusionCanal(a, b) {
+    const A = parseCanal(a.fis), B = parseCanal(b.fis);
+    if (!A.s || !B.s) return "CANAL DISTINTO (falta el canal físico en el Drive)";
+    if (A.stech !== B.stech) return "CONFUSIÓN DE PASILLO CON STECH";
+    if (A.pas && B.pas && A.pas !== B.pas) return "CONFUSIÓN DE PASILLO (" + A.pas + " ≠ " + B.pas + ")";
+    if (A.pas && B.pas) {
+      if (A.lado && B.lado && A.lado !== B.lado) return "CONFUSIÓN LADO A-B";
+      if (A.par && B.par && A.par !== B.par) return "CONFUSIÓN LADO PAR / IMPAR";
+      if (A.zona && B.zona && A.zona !== B.zona) return "CONFUSIÓN DE ZONA (" + A.zona.toLowerCase() + " ≠ " + B.zona.toLowerCase() + ")";
+      return "MISMO PASILLO, OTRA FASE";
+    }
+    if (A.par && B.par && A.par !== B.par) return "CONFUSIÓN LADO PAR / IMPAR";
+    if (A.nums.length && B.nums.length) {
+      if (A.nums.some(n => B.nums.includes(n))) return "MISMO CANAL, OTRA FASE";
+      const d = Math.min.apply(null, A.nums.flatMap(x => B.nums.map(y => Math.abs(x - y))));
+      if (d <= 1 && A.nums.every(n => B.nums.every(m => n % 2 !== m % 2))) return "CONFUSIÓN LADO PAR / IMPAR";
+      return "CONFUSIÓN DE CANAL (" + A.s + " ≠ " + B.s + ")";
+    }
+    return A.s === B.s ? "MISMO CANAL, OTRA FASE" : "CONFUSIÓN DE CANAL";
+  }
+  async function pickCanal(res, dat, cu, F) {
+    const C = window.CRUCE, cr = res.cruceHU;
+    if (!cr || cr.sinPicking) { cu.innerHTML = '<div class="avisos">Este viaje no tiene PICKING cargado, no se puede saber a qué fase debía ir cada HU.</div>'; return; }
+    cu.innerHTML = '<p class="rel">Cargando…</p>';
+    const filas = cr.paletas.filter(p => p.tipo === "OTRA_FASE" && p.hus.length);
+    const canal = {}; dat.fases.forEach(f => { canal[C.clean(f.fase)] = f; });
+    const faltan = Array.from(new Set(filas.flatMap(p => [p.fase, ((cr.hus.find(h => h.hu === p.hus[0]) || {}).fase)]).filter(x => x && !canal[x])));
+    if (faltan.length) { try { const r = await sb().from("val_fases").select("fase,canal_sistema,canal_fisico").in("fase", faltan); (r.data || []).forEach(f => { canal[C.clean(f.fase)] = f; }); } catch (e) {} }
+    const cn = fa => { const f = canal[fa] || {}; return { sis: f.canal_sistema || "", fis: f.canal_fisico || "" }; };
+    const sel = filas.filter(p => !F.fase || p.fase === F.fase || ((cr.hus.find(h => h.hu === p.hus[0]) || {}).fase) === F.fase);
+    const L = sel.map(p => { const h = cr.hus.find(x => x.hu === p.hus[0]) || {}, debe = cn(h.fase), esta = cn(p.fase), fc = (h.dif || []).find(d => d.fecha) || {};
+      return { picador: (C.resp(h.users, fc.hora, dat.U || {}).nombre) || h.users || "—", hu: p.hus[0], pal: p.pal, faseEsta: p.fase, faseDebe: h.fase, debe, esta, tipo: confusionCanal(debe, esta), items: p.items.map(i => i.codigo + " × " + i.cant).join(", "), fecha: ((fc.fecha || "") + " " + (fc.hora || "")).trim() }; });
+    // Paletas que el validador marcó como «encontrada en otra ubicación» (anotó dónde la encontró)
+    const MK = {}; dat.regs.forEach(r => { if (!(r.ubic_sis || r.ubic_fis)) return; const k = C.clean(r.fase) + "|" + r.paleta; (MK[k] = MK[k] || { fase: C.clean(r.fase), pal: Number(r.paleta), huReg: r.hu, us: r.ubic_sis || "", uf: r.ubic_fis || "", items: {} }).items[r.codigo] = (MK[k].items[r.codigo] || 0) + (Number(r.cantidad) || 0); });
+    const M = Object.values(MK).filter(m => !F.fase || m.fase === F.fase).sort((a, b) => a.fase.localeCompare(b.fase) || a.pal - b.pal).map(m => {
+      const pp = cr.paletas.find(p => p.fase === m.fase && p.pal === m.pal) || {}, huReal = (pp.hus && pp.hus[0]) || "", hh = cr.hus.find(h => h.hu === huReal) || {}, fcm = (hh.dif || []).find(d => d.fecha) || {}, faseDebe = hh.fase || m.fase, debe = cn(faseDebe);
+      return { fase: m.fase, pal: m.pal, hu: m.huReg, huReal, faseDebe, debe, halla: { sis: m.us, fis: m.uf }, items: Object.keys(m.items).map(c => c + " × " + m.items[c]).join(", "), picador: huReal ? ((C.resp(hh.users, fcm.hora, dat.U || {}).nombre) || hh.users || "—") : "—", tipo: confusionCanal(debe, { fis: m.uf }) }; });
+    const porTipo = {}; L.forEach(x => { const k = x.tipo.replace(/ \(.*\)$/, ""); porTipo[k] = (porTipo[k] || 0) + 1; });
+    cu.innerHTML = '<p class="rel">Cuando el validador registra un HU que <b>pertenece a otra fase</b>, el picker lo dejó en el canal equivocado. Se compara el canal físico donde <b>debía estar</b> contra donde <b>apareció</b> para decir qué se confundió (pasillo, lado A-B, par/impar, zona o pasillo con STECH).</p>' +
+      '<div class="filtros-vs">' + selFase(dat, F) + ' <button class="btn-v g" id="vp-xls">📥 Descargar</button></div>' +
+      '<div class="kpis"><div class="kpi r"><b>' + M.length + '</b><span>paletas marcadas «en otra ubicación» por el validador</span></div><div class="kpi"><b>' + L.length + '</b><span>HU de otra fase en esta fase</span></div>' + Object.keys(porTipo).map(k => '<div class="kpi"><b>' + porTipo[k] + "</b><span>" + E(k.toLowerCase()) + "</span></div>").join("") + "</div>" +
+      '<h4 style="margin:14px 0 4px">Paletas que el validador encontró en otra ubicación</h4><div style="overflow-x:auto"><table class="tbl-vs tbl-ancha"><tr><th>Paleta</th><th>HU</th><th>Contenido</th><th>La encontró en<br><small>ubicación sistema | física</small></th><th>Le correspondía<br><small>fase · canal sistema | físico</small></th><th>Picador</th><th>Qué se confundió</th></tr>' +
+      (M.map(x => "<tr><td><b>P" + x.pal + "</b><div class='d'>" + E(x.fase) + "</div></td><td>" + E(x.huReal || x.hu) + (x.huReal && x.huReal !== x.hu ? "<div class='d'>escaneado: " + E(x.hu) + "</div>" : "") + "</td><td class='d'>" + E(x.items) + "</td><td><b>" + E(x.halla.sis || "—") + " | " + E(x.halla.fis || "—") + "</b></td><td>" + E(x.faseDebe) + "<div class='d'>" + E(x.debe.sis || "—") + " | <b>" + E(x.debe.fis || "—") + "</b></div></td><td>" + E(x.picador) + "</td><td style='font-weight:800;color:#a30f1b'>" + E(x.tipo) + "</td></tr>").join("") || '<tr><td colspan="7" style="color:#888">El validador no marcó ninguna paleta como encontrada en otra ubicación.</td></tr>') + "</table></div>" +
+      '<h4 style="margin:18px 0 4px">HU de otra fase registrados en esta fase</h4>' +
+      '<div style="overflow-x:auto"><table class="tbl-vs tbl-ancha"><tr><th>Picador</th><th>HU</th><th>Contenido</th><th>Debía estar en<br><small>fase · canal sistema | físico</small></th><th>Apareció en<br><small>fase · canal sistema | físico</small></th><th>Qué se confundió</th></tr>' +
+      (L.map(x => "<tr><td><b>" + E(x.picador) + "</b><div class='d'>" + E(x.fecha) + "</div></td><td>" + E(x.hu) + "<div class='d'>paleta P" + x.pal + " (" + E(x.faseEsta) + ")</div></td><td class='d'>" + E(x.items) + "</td><td>" + E(x.faseDebe) + "<div class='d'>" + E(x.debe.sis || "—") + " | <b>" + E(x.debe.fis || "—") + "</b></div></td><td>" + E(x.faseEsta) + "<div class='d'>" + E(x.esta.sis || "—") + " | <b>" + E(x.esta.fis || "—") + "</b></div></td><td style='font-weight:800;color:#a30f1b'>" + E(x.tipo) + "</td></tr>").join("") || '<tr><td colspan="6" style="color:#00a862;font-weight:700">✔ No hay paletas dejadas en otro canal (ningún HU registrado pertenece a otra fase).</td></tr>') + "</table></div>";
+    q("#vp-fase").onchange = e => { F.fase = e.target.value ? C.clean(e.target.value) : ""; pickCanal(res, dat, cu, F); };
+    q("#vp-xls").onclick = () => xlsConEncabezado("CANAL_EQUIVOCADO_FO_" + res.fo + ".xlsx", "CANAL", "PALETAS EN OTRO CANAL · FO " + res.fo, dat, F.fase || null, ["PICADOR", "FECHA CONF.", "HU", "PALETA", "CONTENIDO", "FASE DEBIA", "CANAL SIS. DEBIA", "CANAL FIS. DEBIA", "FASE APARECIO", "CANAL SIS. APARECIO", "CANAL FIS. APARECIO", "QUE SE CONFUNDIO"], L.map(x => [x.picador, x.fecha, x.hu, "P" + x.pal, x.items, x.faseDebe, x.debe.sis, x.debe.fis, x.faseEsta, x.esta.sis, x.esta.fis, x.tipo]), [28, 18, 26, 8, 36, 12, 16, 22, 12, 16, 22, 40]);
   }
   /* Qué HU del picking corresponde a cada paleta del validador (aunque la haya registrado sin HU), quién picó y en cuántas paletas */
   function pickHU(res, dat, cu, F) {
