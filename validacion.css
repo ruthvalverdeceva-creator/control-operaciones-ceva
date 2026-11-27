@@ -166,3 +166,18 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 .tbl-ancha td.com { min-width: 280px; }
 .vs { max-width: none; width: 100%; }
 .vs .tabs button { white-space: nowrap; }
+
+/* captura compacta para celular / tablet */
+.vx .hurow { grid-template-columns: 1fr auto auto; }
+.vx .hurow .btn.pin { background: #fff; border: 2px solid #c3cbd9; color: #0f2150; padding: 12px 14px; font-size: 18px; }
+.vx .hurow .btn.pin.on { background: #0f2150; border-color: #0f2150; color: #fff; }
+.vx .row2.ub input { font-size: 15px; font-weight: 700; }
+.vx .paso { margin: 8px 0; padding: 2px 12px 10px; }
+.vx .paso .hint { margin: 4px 0 0; font-size: 12px; }
+.vx .paso .row3 { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; align-items: center; }
+.vx .paso .row3 input.big { font-size: 20px; padding: 10px; text-align: center; }
+.vx .paso .row3 .btn { margin: 0; padding: 14px 8px; font-size: 14px; }
+.vx tr.fcod.tap { cursor: pointer; }
+.vx .pals { font-size: 12px; font-weight: 700; color: #004aad; margin-top: 3px; }
+.vx tr.det td { background: #eef3fc; padding: 6px 12px; }
+.vx tr.det .pl { font-size: 13px; padding: 2px 0; }
