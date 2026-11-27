@@ -160,3 +160,9 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 .vx .fixbar a { flex: 1; max-width: 220px; border: 1.5px solid var(--navy); border-radius: 24px; padding: 10px 8px; font-size: 14px; }
 .vx .fixbar a.seg { background: var(--navy); color: #fff; }
 #fd-pal { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; margin: 8px 0; }
+
+.tbl-ancha { min-width: 100%; }
+.tbl-ancha th, .tbl-ancha td { vertical-align: top; }
+.tbl-ancha td.com { min-width: 280px; }
+.vs { max-width: none; width: 100%; }
+.vs .tabs button { white-space: nowrap; }
