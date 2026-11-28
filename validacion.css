@@ -205,3 +205,8 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 .vx .clasico .hurow .btn.o { padding: 12px 16px; }
 .vx .clasico #x-fpal { background: #0f2150; }
 .vx .clasico { background: #fff; padding: 2px 4px 14px; border-radius: 0; }
+
+.vx .btn.ubic { background: #fff; color: #0f2150; border: 2px dashed #0f2150; padding: 12px; font-size: 13px; margin: 8px 0 2px; }
+.vx .btn.ubic.on { background: #fff3dc; border: 2px solid #d98a00; color: #7a4d00; }
+.vx .ubbox { background: #fff8e6; border: 1.5px solid #f0c36a; border-radius: 12px; padding: 4px 10px 8px; margin: 6px 0; }
+.vx .btn.ult { background: #fff; color: #7a4d00; border: 1.5px solid #d98a00; padding: 9px; font-size: 12px; margin: 8px 0 0; text-transform: none; }
