@@ -181,3 +181,27 @@ input[type=number] { -moz-appearance: textfield; appearance: textfield; }
 .vx .pals { font-size: 12px; font-weight: 700; color: #004aad; margin-top: 3px; }
 .vx tr.det td { background: #eef3fc; padding: 6px 12px; }
 .vx tr.det .pl { font-size: 13px; padding: 2px 0; }
+
+/* ===== Captura del auxiliar: diseño clásico de la app anterior (plano, blanco, bordes negros) ===== */
+.vx .clasico .top { position: static; background: none; backdrop-filter: none; padding: 0; margin: 0; }
+.vx .clasico .top .tag { background: #475569; border-radius: 8px; padding: 6px 10px; box-shadow: none; }
+.vx .clasico .top .btn.r { box-shadow: none; letter-spacing: 0; border-radius: 12px; }
+.vx .clasico .fofase { background: none; border: 0; border-radius: 0; padding: 0; margin: 10px 0 0; box-shadow: none; }
+.vx .clasico .barra { margin: 14px 0; }
+.vx .clasico .barra .pn { background: #4d4d47; box-shadow: none; letter-spacing: 0; border-radius: 12px; padding: 10px 14px; }
+.vx .clasico .btn { box-shadow: none; }
+.vx .clasico .paso, .vx .clasico .paso:focus-within { background: none; border: 0; border-radius: 0; box-shadow: none; padding: 0; margin: 0; }
+.vx .clasico .paso label { color: #444; text-transform: none; font-size: 13px; letter-spacing: 0; }
+.vx .clasico .paso + .paso { margin-top: 8px; }
+.vx .clasico input[readonly] { background: #d9d9d9; border: 1px solid #777; color: #111; font-weight: 400; }
+.vx .clasico input.big, .vx .clasico .paso .row3 input.big { font-size: 22px; font-weight: 700; letter-spacing: 0; padding: 12px; }
+.vx .clasico .row3 { display: flex; gap: 8px; align-items: center; }
+.vx .clasico .row3 input.big { flex: 1; width: auto; min-width: 0; }
+.vx .clasico .row3 .btn { width: auto; margin: 4px 0; padding: 16px 14px; white-space: nowrap; font-size: 14px; }
+.vx .clasico table { border-radius: 0; box-shadow: none; background: none; }
+.vx .clasico .back a { background: none; border: 0; border-radius: 0; padding: 0; text-decoration: underline; display: inline; }
+.vx .clasico .hurow .btn.pin { background: #fff; border: 2px solid #111; padding: 12px 12px; }
+.vx .clasico .hurow .btn.pin.on { background: #0f2150; color: #fff; }
+.vx .clasico .hurow .btn.o { padding: 12px 16px; }
+.vx .clasico #x-fpal { background: #0f2150; }
+.vx .clasico { background: #fff; padding: 2px 4px 14px; border-radius: 0; }
