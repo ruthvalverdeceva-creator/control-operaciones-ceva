@@ -28,6 +28,15 @@ const VAL = (function () {
   const hoyStr = () => diaDe(new Date());
   const ayerStr = () => diaDe(new Date(Date.now() - 864e5));
   const conoHTML = c => c ? '<span class="cn"><i style="background:' + (CONOS[String(c).toUpperCase()] || "#ddd") + '"></i>' + E(c) + "</span>" : "";
+  /* Guarda una paleta. Si la base aún no tiene el SQL nuevo (ubicación), guarda igual sin esos datos. */
+  async function rpcGuardarPaleta(args) {
+    let r = await sb().rpc("val_guardar_paleta", args);
+    if (r.error && /Could not find the function/i.test(r.error.message || "") && "p_ubic_sis" in args) {
+      if (args.p_ubic_sis || args.p_ubic_fis) return { error: { message: "Falta actualizar la base de datos: corre el SQL nuevo (supabase_schema.sql) en Supabase para guardar la ubicación." } };
+      const a = Object.assign({}, args); delete a.p_ubic_sis; delete a.p_ubic_fis; r = await sb().rpc("val_guardar_paleta", a);
+    }
+    return r;
+  }
   async function leerTodo(mk) {
     let out = [], from = 0;
     for (;;) { const { data, error } = await mk(from, from + 999); if (error) throw error; out = out.concat(data || []); if (!data || data.length < 1000) break; from += 1000; }
@@ -181,7 +190,7 @@ const VAL = (function () {
   }
   function auxPintarValidar() {
     const V = AX.V, i = V.info, r = aroot(), pal = V.editando || V.sig;
-    r.innerHTML = marco(
+    r.innerHTML = marco('<div class="clasico">' +
       '<div class="top"><span class="tag">' + E(i.canal_sistema || "") + " | " + E(i.canal_fisico || "") + " " + conoHTML(i.cono) + '</span><button class="btn r" id="x-fin">Finalizar auditoría</button></div>' +
       '<div class="fofase">FO: ' + E(i.fo || "-") + " · FASE: " + E(V.fase) + "</div>" +
       '<div class="barra"><span class="pn">Paleta ' + pal + '</span><button class="btn w" id="x-borrar">Borrar</button><button class="btn o" id="x-menu">Ver registros</button></div>' +
@@ -198,7 +207,7 @@ const VAL = (function () {
         '<tr><td colspan="4" style="color:#888">Aún no agregas productos a esta paleta.</td></tr>') + "</table>" +
       '<button class="btn" id="x-fpal">Finalizar paleta</button>' +
       '<div class="back"><a id="x-volver">🏠 Volver al menú</a></div>' +
-      '<div class="modal-vx" id="x-modal"><div id="x-modal-in"></div></div>');
+      '<div class="modal-vx" id="x-modal"><div id="x-modal-in"></div></div></div>');
     const hu = q("#x-hu"), sku = q("#x-sku"), cant = q("#x-cant");
     // Escáner: al terminar de leer el HU salta solo al SKU/EAN; al terminar el SKU/EAN busca y salta a la cantidad.
     let tHu = null, tSku = null;
@@ -248,7 +257,7 @@ const VAL = (function () {
     if (!V.items.length) return auxMsg("Agrega al menos un producto a la paleta.", "bad");
     if (V.otra && !(V.us || "").trim() && !(V.uf || "").trim()) return auxMsg("Escribe en qué ubicación (sistema o física) encontraste la paleta.", "bad");
     const n = V.editando || V.sig, b = q("#x-fpal"); b.disabled = true;
-    const { error } = await sb().rpc("val_guardar_paleta", { p_fase: V.fase, p_paleta: n, p_hu: huv, p_items: V.items.map(i => ({ codigo: i.codigo, desc: i.desc, cant: i.cant })), p_motivo: V.editando ? "Corrección del validador" : null, p_ubic_sis: V.otra ? (V.us || "").trim() : null, p_ubic_fis: V.otra ? (V.uf || "").trim() : null });
+    const { error } = await rpcGuardarPaleta({ p_fase: V.fase, p_paleta: n, p_hu: huv, p_items: V.items.map(i => ({ codigo: i.codigo, desc: i.desc, cant: i.cant })), p_motivo: V.editando ? "Corrección del validador" : null, p_ubic_sis: V.otra ? (V.us || "").trim() : null, p_ubic_fis: V.otra ? (V.uf || "").trim() : null });
     b.disabled = false;
     if (error) return auxMsg(error.message, "bad");
     toast("Paleta " + n + " guardada ✔");
@@ -363,7 +372,7 @@ const VAL = (function () {
         if (malos) { p.msg = "Todas las cantidades deben ser enteros mayores a 0."; return pintar(); }
         if (p.otra && !(p.us || "").trim() && !(p.uf || "").trim()) { p.msg = "Escribe la ubicación (sistema o física) donde se encontró."; return pintar(); }
         e.disabled = true;
-        const { error } = await sb().rpc("val_guardar_paleta", { p_fase: ctx.fase, p_paleta: p.paleta, p_hu: p.hu, p_items: p.items.map(x => ({ codigo: x.codigo, desc: x.desc, cant: Number(x.cant) })), p_motivo: ctx.motivo || "Corrección del validador", p_ubic_sis: p.otra ? (p.us || "").trim() : null, p_ubic_fis: p.otra ? (p.uf || "").trim() : null });
+        const { error } = await rpcGuardarPaleta({ p_fase: ctx.fase, p_paleta: p.paleta, p_hu: p.hu, p_items: p.items.map(x => ({ codigo: x.codigo, desc: x.desc, cant: Number(x.cant) })), p_motivo: ctx.motivo || "Corrección del validador", p_ubic_sis: p.otra ? (p.us || "").trim() : null, p_ubic_fis: p.otra ? (p.uf || "").trim() : null });
         if (error) { p.msg = error.message; return pintar(); }
         toast("Paleta " + p.paleta + " guardada ✔"); V.ed = null; ctx.recargar();
       });
