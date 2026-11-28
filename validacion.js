@@ -188,6 +188,13 @@ const VAL = (function () {
     V.paletas = Object.values(m).sort((a, b) => a.paleta - b.paleta);
     V.sig = V.paletas.length ? Math.max.apply(null, V.paletas.map(p => p.paleta)) + 1 : 1;
   }
+  /* Dónde encontró la paleta: sugerencias de los canales de las fases de hoy; al elegir uno se completa el otro */
+  function ubicHTML(V) {
+    const us = Array.from(new Set(AX.fases.map(f => f.canal_sistema).filter(Boolean))), uf = Array.from(new Set(AX.fases.map(f => f.canal_fisico).filter(Boolean)));
+    const ult = V.ultU && (V.ultU.us || V.ultU.uf) ? '<button class="btn ult" id="x-ult">↺ Misma de la anterior: ' + E((V.ultU.us || "—") + " | " + (V.ultU.uf || "—")) + "</button>" : "";
+    return '<div class="ubbox">' + ult + '<div class="row2 ub"><div><label>Ubicación sistema</label><input id="x-us" list="dl-us" placeholder="Ej. CNL-OUT-45" autocomplete="off" autocapitalize="characters" value="' + E(V.us || "") + '"></div><div><label>Ubicación física</label><input id="x-uf" list="dl-uf" placeholder="Ej. P5 MEDIO" autocomplete="off" autocapitalize="characters" value="' + E(V.uf || "") + '"></div></div>' +
+      '<datalist id="dl-us">' + us.map(x => '<option value="' + E(x) + '">').join("") + '</datalist><datalist id="dl-uf">' + uf.map(x => '<option value="' + E(x) + '">').join("") + "</datalist></div>";
+  }
   function auxPintarValidar() {
     const V = AX.V, i = V.info, r = aroot(), pal = V.editando || V.sig;
     r.innerHTML = marco('<div class="clasico">' +
@@ -195,8 +202,9 @@ const VAL = (function () {
       '<div class="fofase">FO: ' + E(i.fo || "-") + " · FASE: " + E(V.fase) + "</div>" +
       '<div class="barra"><span class="pn">Paleta ' + pal + '</span><button class="btn w" id="x-borrar">Borrar</button><button class="btn o" id="x-menu">Ver registros</button></div>' +
       '<div class="paso"><label>1° HU DE LA PALETA (escanee la etiqueta)</label>' +
-      '<div class="hurow"><input id="x-hu" placeholder="ESCANEE EL HU" autocomplete="off" autocapitalize="characters" value="' + E(V.sn ? "SN" : V.hu) + '"' + (V.sn ? " readonly" : "") + '><button class="btn o" id="x-sn">SN</button><button class="btn pin' + (V.otra ? " on" : "") + '" id="x-otra" title="La encontré en otra ubicación">📍</button></div>' +
-      (V.otra ? '<div class="row2 ub"><div><label>Ubicación sistema</label><input id="x-us" placeholder="Ej. CNL-OUT-45" autocomplete="off" autocapitalize="characters" value="' + E(V.us || "") + '"></div><div><label>Ubicación física</label><input id="x-uf" placeholder="Ej. P5 MEDIO" autocomplete="off" autocapitalize="characters" value="' + E(V.uf || "") + '"></div></div><div class="hint">📍 Paleta encontrada en otra ubicación.</div>' : '<div class="hint">Sin etiqueta: SN · 📍 si la encontró en otra ubicación.</div>') + '</div>' +
+      '<div class="hurow"><input id="x-hu" placeholder="ESCANEE EL HU" autocomplete="off" autocapitalize="characters" value="' + E(V.sn ? "SN" : V.hu) + '"' + (V.sn ? " readonly" : "") + '><button class="btn o" id="x-sn">SN</button></div>' +
+      '<button class="btn ubic' + (V.otra ? " on" : "") + '" id="x-otra">' + (V.otra ? "✓ ENCONTRADA EN OTRA UBICACIÓN (quitar)" : "⇄ LA ENCONTRÉ EN OTRA UBICACIÓN") + "</button>" +
+      (V.otra ? ubicHTML(V) : '<div class="hint">Sin etiqueta o ilegible: pulse SN.</div>') + '</div>' +
       '<div class="paso"><div class="row2"><div><label>SKU / EAN</label><input id="x-sku" placeholder="Escanee SKU o EAN" autocomplete="off" autocapitalize="characters" value="' + E(V.mara ? V.mara.codigo : "") + '"></div>' +
       '<div><label>UMA</label><input id="x-uma" readonly value="' + E(V.mara ? V.mara.uma || "" : "") + '"></div></div>' +
       '<label>DESCRIPCIÓN</label><input id="x-desc" readonly value="' + E(V.mara ? V.mara.descripcion : "") + '">' +
@@ -214,8 +222,13 @@ const VAL = (function () {
     hu.oninput = () => { V.hu = hu.value.toUpperCase().replace(/\s/g, ""); clearTimeout(tHu); if (V.hu.length >= 10) tHu = setTimeout(() => { if (q("#x-hu") === hu && V.hu) sku.focus(); }, 350); };
     hu.onkeydown = e => { if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); clearTimeout(tHu); sku.focus(); } };
     hu.onchange = () => { if (V.hu) sku.focus(); };
-    q("#x-otra").onclick = () => { V.otra = !V.otra; if (!V.otra) { V.us = ""; V.uf = ""; } auxPintarValidar(); if (V.otra && q("#x-us")) q("#x-us").focus(); };
-    if (q("#x-us")) { q("#x-us").oninput = e => { V.us = e.target.value.toUpperCase(); }; q("#x-uf").oninput = e => { V.uf = e.target.value.toUpperCase(); }; }
+    q("#x-otra").onclick = () => { V.otra = !V.otra; if (!V.otra) { V.us = ""; V.uf = ""; } auxPintarValidar(); if (V.otra && q("#x-uf")) q("#x-uf").focus(); };
+    if (q("#x-us")) {
+      const par = (de, a, campo, otro) => { const f = AX.fases.find(x => String(x[campo] || "").toUpperCase() === de.toUpperCase()); return f && f[otro] ? String(f[otro]).toUpperCase() : ""; };
+      q("#x-us").oninput = e => { V.us = e.target.value.toUpperCase(); const m = par(V.us, 0, "canal_sistema", "canal_fisico"); if (m && !q("#x-uf").value.trim()) { V.uf = m; q("#x-uf").value = m; } };
+      q("#x-uf").oninput = e => { V.uf = e.target.value.toUpperCase(); const m = par(V.uf, 0, "canal_fisico", "canal_sistema"); if (m && !q("#x-us").value.trim()) { V.us = m; q("#x-us").value = m; } };
+      if (q("#x-ult")) q("#x-ult").onclick = () => { V.us = V.ultU.us || ""; V.uf = V.ultU.uf || ""; q("#x-us").value = V.us; q("#x-uf").value = V.uf; };
+    }
     cant.oninput = () => { const d = cant.value.replace(/\D/g, ""); if (d !== cant.value) cant.value = d; };
     q("#x-sn").onclick = () => { V.sn = !V.sn; if (V.sn) { V.hu = ""; } auxPintarValidar(); if (V.sn) sku.focus(); };
     sku.oninput = () => { clearTimeout(tSku); if (sku.value.trim().length >= 7) tSku = setTimeout(() => { if (q("#x-sku") === sku) auxBuscar(); }, 350); };
@@ -261,6 +274,7 @@ const VAL = (function () {
     b.disabled = false;
     if (error) return auxMsg(error.message, "bad");
     toast("Paleta " + n + " guardada ✔");
+    if (V.otra && (V.us || V.uf)) V.ultU = { us: V.us, uf: V.uf };
     V.items = []; V.hu = ""; V.sn = false; V.mara = null; V.editando = null; V.ed = null; V.otra = false; V.us = ""; V.uf = "";
     await auxCargarPaletas(); auxPintarValidar();
   }
@@ -337,7 +351,7 @@ const VAL = (function () {
     const pintar = () => {
       cu.innerHTML = (V.ed.length ? V.ed.map((p, pi) => '<div class="palc"><div class="ph"><b>PALETA ' + p.paleta + "</b><b>" + tot(p) + ' bultos</b></div>' +
         '<div class="hurow2"><label>HU</label><input data-hu="' + pi + '" value="' + E(p.hu) + '" autocapitalize="characters"></div>' +
-        '<label class="chk" style="font-size:13px;margin:4px 0"><input type="checkbox" data-ot="' + pi + '"' + (p.otra ? " checked" : "") + '> 📍 Encontrada en otra ubicación</label>' +
+        '<label class="chk" style="font-size:13px;margin:4px 0"><input type="checkbox" data-ot="' + pi + '"' + (p.otra ? " checked" : "") + '> ⇄ Encontrada en otra ubicación</label>' +
         (p.otra ? '<div class="addrow"><input data-us="' + pi + '" placeholder="Ubicación sistema" value="' + E(p.us) + '" autocapitalize="characters"><input data-uf="' + pi + '" placeholder="Ubicación física" value="' + E(p.uf) + '" autocapitalize="characters"></div>' : "") +
         p.items.map((x, k) => '<div class="it"><div><b>' + E(x.codigo) + '</b><small>' + E(x.desc) + '</small></div><input type="text" inputmode="numeric" pattern="[0-9]*" data-q="' + pi + "|" + k + '" value="' + x.cant + '"><button class="ic" data-x="' + pi + "|" + k + '">🗑️</button></div>').join("") +
         '<div class="addrow"><input data-nc="' + pi + '" placeholder="+ Código o EAN" value="' + E(p.nc) + '" autocapitalize="characters"><input data-nq="' + pi + '" type="text" inputmode="numeric" pattern="[0-9]*" placeholder="Cant." value="' + E(p.nq) + '"><button class="btn w" data-add="' + pi + '">Agregar</button></div>' +
